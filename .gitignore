@@ -43,6 +43,9 @@
 .vs/
 # JetBrains Rider cache directory
 .idea/
+# Scratch screenshots (MCP verification output)
+/[Aa]ssets/[Ss]creenshots/
+/[Aa]ssets/[Ss]creenshots.meta
 
 # Gradle cache directory
 .gradle/

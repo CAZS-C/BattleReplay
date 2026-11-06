@@ -1,0 +1,53 @@
+using BattleReplay.Core;
+using UnityEngine;
+
+namespace BattleReplay.Battle
+{
+    /// <summary>
+    /// 键盘输入 → 命令（IInputProvider 的录制实现）。
+    /// 移动用边沿检测（按下/松开事件），普攻/技能用按键按下事件。
+    /// </summary>
+    public class KeyboardInputProvider : IInputProvider
+    {
+        private readonly KeyCode attackKey = KeyCode.J;
+        private readonly KeyCode skillKey = KeyCode.K;
+
+        private MoveDir currentDir = MoveDir.None;
+
+        public Command? PollCommand()
+        {
+            MoveDir dir = ReadMoveDir();
+            if (dir != currentDir)
+            {
+                currentDir = dir;
+                return dir == MoveDir.None
+                    ? new Command(CommandType.MoveStop, MoveDir.None, 0)
+                    : new Command(CommandType.MoveStart, dir, 0);
+            }
+
+            if (Input.GetKeyDown(attackKey)) return new Command(CommandType.Attack, MoveDir.None, 0);
+            if (Input.GetKeyDown(skillKey)) return new Command(CommandType.Skill, MoveDir.None, 0);
+            return null;
+        }
+
+        private static MoveDir ReadMoveDir()
+        {
+            bool up = Input.GetKey(KeyCode.W);
+            bool down = Input.GetKey(KeyCode.S);
+            bool left = Input.GetKey(KeyCode.A);
+            bool right = Input.GetKey(KeyCode.D);
+            int x = (right ? 1 : 0) - (left ? 1 : 0);
+            int z = (up ? 1 : 0) - (down ? 1 : 0);
+
+            if (x == 0 && z == 0) return MoveDir.None;
+            if (x > 0 && z > 0) return MoveDir.NE;
+            if (x > 0 && z == 0) return MoveDir.E;
+            if (x > 0 && z < 0) return MoveDir.SE;
+            if (x == 0 && z > 0) return MoveDir.N;
+            if (x == 0 && z < 0) return MoveDir.S;
+            if (x < 0 && z > 0) return MoveDir.NW;
+            if (x < 0 && z == 0) return MoveDir.W;
+            return MoveDir.SW;
+        }
+    }
+}
