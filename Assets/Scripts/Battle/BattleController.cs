@@ -105,30 +105,57 @@ namespace BattleReplay.Battle
                     // 攻击间隔带抖动（消费 RNG）
                     Enemy.AttackCooldownRemaining = Enemy.AttackCooldown * (1f + rng.Range(-20, 21) / 100f);
                     Enemy.Anim = AnimState.Attack;
+                    Debug.Log($"[战斗] 敌人普攻命中 玩家 -{dmg}（玩家剩余 {Player.Health}）");
                 }
             }
 
             // 玩家普攻
-            if (Player.WantsAttack && !Player.IsDead && !Enemy.IsDead && Player.AttackCooldownRemaining <= 0f)
+            if (Player.WantsAttack && !Player.IsDead && !Enemy.IsDead)
             {
-                if (DistanceXZ(Player, Enemy) <= Player.AttackRange)
+                if (Player.AttackCooldownRemaining > 0f)
                 {
-                    int dmg = Player.AttackDamage + rng.Range(-3, 4);
-                    Enemy.TakeDamage(dmg);
-                    Player.AttackCooldownRemaining = Player.AttackCooldown;
-                    Player.Anim = AnimState.Attack;
+                    Debug.Log($"[战斗] 玩家普攻：冷却中（剩余 {Player.AttackCooldownRemaining:F2}s）");
+                }
+                else
+                {
+                    float dist = DistanceXZ(Player, Enemy);
+                    if (dist <= Player.AttackRange)
+                    {
+                        int dmg = Player.AttackDamage + rng.Range(-3, 4);
+                        Enemy.TakeDamage(dmg);
+                        Player.AttackCooldownRemaining = Player.AttackCooldown;
+                        Player.Anim = AnimState.Attack;
+                        Debug.Log($"[战斗] 玩家普攻命中 敌人 -{dmg}（敌人剩余 {Enemy.Health}）");
+                    }
+                    else
+                    {
+                        Debug.Log($"[战斗] 玩家普攻未命中：距离 {dist:F2} > {Player.AttackRange}");
+                    }
                 }
             }
 
             // 玩家技能
-            if (Player.WantsSkill && !Player.IsDead && !Enemy.IsDead && Player.SkillCooldownRemaining <= 0f)
+            if (Player.WantsSkill && !Player.IsDead && !Enemy.IsDead)
             {
-                if (DistanceXZ(Player, Enemy) <= Player.SkillRange)
+                if (Player.SkillCooldownRemaining > 0f)
                 {
-                    int dmg = Player.SkillDamage + rng.Range(-4, 5);
-                    Enemy.TakeDamage(dmg);
-                    Player.SkillCooldownRemaining = Player.SkillCooldownTotal;
-                    Player.Anim = AnimState.Skill;
+                    Debug.Log($"[战斗] 玩家技能：冷却中（剩余 {Player.SkillCooldownRemaining:F2}s）");
+                }
+                else
+                {
+                    float dist = DistanceXZ(Player, Enemy);
+                    if (dist <= Player.SkillRange)
+                    {
+                        int dmg = Player.SkillDamage + rng.Range(-4, 5);
+                        Enemy.TakeDamage(dmg);
+                        Player.SkillCooldownRemaining = Player.SkillCooldownTotal;
+                        Player.Anim = AnimState.Skill;
+                        Debug.Log($"[战斗] 玩家技能命中 敌人 -{dmg}（敌人剩余 {Enemy.Health}）");
+                    }
+                    else
+                    {
+                        Debug.Log($"[战斗] 玩家技能未命中：距离 {dist:F2} > {Player.SkillRange}");
+                    }
                 }
             }
         }

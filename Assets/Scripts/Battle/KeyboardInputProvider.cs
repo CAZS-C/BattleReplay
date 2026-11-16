@@ -5,7 +5,8 @@ namespace BattleReplay.Battle
 {
     /// <summary>
     /// 键盘输入 → 命令（IInputProvider 的录制实现）。
-    /// 移动用边沿检测（按下/松开事件），普攻/技能用按键按下事件。
+    /// 移动用边沿检测（按下/松开事件），普攻/技能用按键按下事件，并带「本帧去重」，
+    /// 避免 GetKeyDown 整帧为真而 PollCommand 每 tick 调用一次导致一帧重复触发。
     /// </summary>
     public class KeyboardInputProvider : IInputProvider
     {
@@ -13,6 +14,10 @@ namespace BattleReplay.Battle
         private readonly KeyCode skillKey = KeyCode.K;
 
         private MoveDir currentDir = MoveDir.None;
+
+        // 本帧去重标记：保证一次按键只产出一条命令
+        private int lastAttackFrame = -1;
+        private int lastSkillFrame = -1;
 
         public Command? PollCommand()
         {
@@ -25,8 +30,19 @@ namespace BattleReplay.Battle
                     : new Command(CommandType.MoveStart, dir, 0);
             }
 
-            if (Input.GetKeyDown(attackKey)) return new Command(CommandType.Attack, MoveDir.None, 0);
-            if (Input.GetKeyDown(skillKey)) return new Command(CommandType.Skill, MoveDir.None, 0);
+            int frame = Time.frameCount;
+            if (Input.GetKeyDown(attackKey) && lastAttackFrame != frame)
+            {
+                lastAttackFrame = frame;
+                Debug.Log("[输入] 普攻 (J)");
+                return new Command(CommandType.Attack, MoveDir.None, 0);
+            }
+            if (Input.GetKeyDown(skillKey) && lastSkillFrame != frame)
+            {
+                lastSkillFrame = frame;
+                Debug.Log("[输入] 技能 (K)");
+                return new Command(CommandType.Skill, MoveDir.None, 0);
+            }
             return null;
         }
 
