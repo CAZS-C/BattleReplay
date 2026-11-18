@@ -19,15 +19,15 @@ namespace BattleReplay.Battle
         private int lastAttackFrame = -1;
         private int lastSkillFrame = -1;
 
-        public Command? PollCommand()
+        public Command? PollCommand(uint tick)
         {
             MoveDir dir = ReadMoveDir();
             if (dir != currentDir)
             {
                 currentDir = dir;
                 return dir == MoveDir.None
-                    ? new Command(CommandType.MoveStop, MoveDir.None, 0)
-                    : new Command(CommandType.MoveStart, dir, 0);
+                    ? new Command(CommandType.MoveStop, MoveDir.None, tick)
+                    : new Command(CommandType.MoveStart, dir, tick);
             }
 
             int frame = Time.frameCount;
@@ -35,13 +35,13 @@ namespace BattleReplay.Battle
             {
                 lastAttackFrame = frame;
                 Debug.Log("[输入] 普攻 (J)");
-                return new Command(CommandType.Attack, MoveDir.None, 0);
+                return new Command(CommandType.Attack, MoveDir.None, tick);
             }
             if (Input.GetKeyDown(skillKey) && lastSkillFrame != frame)
             {
                 lastSkillFrame = frame;
                 Debug.Log("[输入] 技能 (K)");
-                return new Command(CommandType.Skill, MoveDir.None, 0);
+                return new Command(CommandType.Skill, MoveDir.None, tick);
             }
             return null;
         }

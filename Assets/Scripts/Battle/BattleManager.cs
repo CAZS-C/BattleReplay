@@ -1,12 +1,15 @@
+using System;
+using System.IO;
 using BattleReplay.Core;
+using BattleReplay.UI;
 using UnityEngine;
 
 namespace BattleReplay.Battle
 {
     /// <summary>
-    /// 战斗管理器（挂在场景里的空物体上）：持有纯逻辑 BattleController，
-    /// 绑定场景里的 Player/Enemy 表现对象，并在 LateUpdate 把逻辑位置同步到表现层。
-    /// 逻辑层仍为纯 C#（确定性不受影响），表现对象来自真实场景而非运行时创建。
+    /// 战斗管理器：持有纯逻辑 BattleController，管理「自由游玩 / 录制 / 回放」三种会话，
+    /// 绑定场景表现对象并在 LateUpdate 同步。
+    /// 快捷键：F1 开始录制、F2 停止并回放、F3 重播、Space 暂停。
     /// </summary>
     public class BattleManager : MonoBehaviour
     {
@@ -16,6 +19,15 @@ namespace BattleReplay.Battle
         [SerializeField] private Camera cam;
 
         private BattleController controller;
+        private SimulationDriver driver;
+        private KeyboardInputProvider keyboard;
+        private BattleRecorder recorder;
+        private BattlePlayer player;
+        private ReplayInputProvider replayInput;
+        private string lastReplayPath;
+
+        public BattlePlayer Player => player;
+        public BattleRecorder Recorder => recorder;
 
         void Awake()
         {
@@ -24,11 +36,22 @@ namespace BattleReplay.Battle
             if (enemyVisual == null) enemyVisual = FindTransform("Enemy");
             if (cam == null) cam = Camera.main;
 
-            controller = BattleController.CreateDefault(seed);
-            var input = new KeyboardInputProvider();
+            driver = GetComponent<SimulationDriver>();
+            if (driver == null) driver = gameObject.AddComponent<SimulationDriver>();
+            driver.TickProcessed += OnTickProcessed;
 
-            var driver = gameObject.AddComponent<SimulationDriver>();
-            driver.Init(controller, input, BattleReplay.Core.SimulationMode.Record);
+            StartFreePlay();
+
+            var hud = gameObject.AddComponent<ReplayHud>();
+            hud.Manager = this;
+        }
+
+        void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.F1)) StartRecording();
+            if (Input.GetKeyDown(KeyCode.F2)) StopRecordingAndReplay();
+            if (Input.GetKeyDown(KeyCode.F3)) ReloadLastReplay();
+            if (Input.GetKeyDown(KeyCode.Space) && player != null) player.TogglePause();
         }
 
         void LateUpdate()
@@ -37,6 +60,76 @@ namespace BattleReplay.Battle
             SyncVisual(playerVisual, controller.Player);
             SyncVisual(enemyVisual, controller.Enemy);
             FollowCamera();
+        }
+
+        private void OnTickProcessed(uint tick, Command? cmd) => recorder?.OnTick(tick, cmd);
+
+        /// <summary>自由游玩：固定步长推进，但不录制。</summary>
+        private void StartFreePlay()
+        {
+            controller = BattleController.CreateDefault(seed);
+            keyboard = new KeyboardInputProvider();
+            recorder = null;
+            player = null;
+            replayInput = null;
+            driver.Init(controller, keyboard, BattleReplay.Core.SimulationMode.Record);
+        }
+
+        /// <summary>F1：从初始态重新开一局并开始录制。</summary>
+        private void StartRecording()
+        {
+            controller = BattleController.CreateDefault(seed);
+            keyboard = new KeyboardInputProvider();
+            recorder = new BattleRecorder();
+            recorder.Start(controller, seed, driver.FixedDt);
+            player = null;
+            replayInput = null;
+            driver.Init(controller, keyboard, BattleReplay.Core.SimulationMode.Record);
+            Debug.Log("[录制] 开始录制，F2 停止并保存");
+        }
+
+        /// <summary>F2：停止录制、写盘，并自动加载回放。</summary>
+        private void StopRecordingAndReplay()
+        {
+            if (recorder == null || !recorder.IsRecording) return;
+
+            string dir = Path.Combine(Application.dataPath, "../Replays");
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, $"replay_{DateTime.Now:yyyyMMdd_HHmmss}.replay");
+
+            recorder.StopAndSave(path);
+            Debug.Log($"[录制] 已保存 {path}（{recorder.CommandCount} 条命令，{recorder.TotalTicks} tick）");
+            recorder = null;
+            lastReplayPath = path;
+
+            LoadReplay(path);
+        }
+
+        /// <summary>F3：重新加载最近一次回放。</summary>
+        private void ReloadLastReplay()
+        {
+            if (string.IsNullOrEmpty(lastReplayPath) || !File.Exists(lastReplayPath))
+            {
+                Debug.LogWarning("[回放] 还没有可重播的文件，请先 F1 录制、F2 停止。");
+                return;
+            }
+            LoadReplay(lastReplayPath);
+        }
+
+        private void LoadReplay(string path)
+        {
+            ReplayData data = ReplayFile.Load(path);
+
+            controller = BattleController.CreateDefault(data.Seed);
+            replayInput = new ReplayInputProvider(data.Commands);
+            driver.Init(controller, replayInput, BattleReplay.Core.SimulationMode.Replay);
+            driver.ReplayEndTick = data.TotalTicks;
+
+            player = new BattlePlayer(controller, driver, replayInput, data);
+            player.Seek(0);
+            player.Play();
+
+            Debug.Log($"[回放] 加载 {path}（{data.TotalTicks} tick，{data.Commands.Count} 条命令）");
         }
 
         private static void SyncVisual(Transform visual, BattleUnit unit)

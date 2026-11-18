@@ -6,6 +6,7 @@ namespace BattleReplay.Core
     /// </summary>
     public interface IInputProvider
     {
-        Command? PollCommand();
+        /// <summary>返回本 tick 要执行的命令，无则 null。tick 为当前仿真 tick。</summary>
+        Command? PollCommand(uint tick);
     }
 }
