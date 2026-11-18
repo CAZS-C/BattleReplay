@@ -26,6 +26,13 @@ namespace BattleReplay.Core
 
         public void Reset() => index = 0;
 
+        /// <summary>把游标定位到第一条 tick >= 指定 tick 的命令（C 方案从锚点开始喂命令）。</summary>
+        public void ResetToTick(uint tick)
+        {
+            index = 0;
+            while (index < commands.Count && commands[index].Tick < tick) index++;
+        }
+
         public bool IsFinished => index >= commands.Count;
     }
 }

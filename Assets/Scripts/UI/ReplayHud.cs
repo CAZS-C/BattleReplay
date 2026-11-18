@@ -1,11 +1,12 @@
 using BattleReplay.Battle;
+using BattleReplay.Core;
 using UnityEngine;
 
 namespace BattleReplay.UI
 {
     /// <summary>
-    /// IMGUI 回放 HUD：显示录制状态 / 时间轴 / 播放暂停。
-    /// 步骤 2 先用 IMGUI 快速跑通闭环，步骤 5 体验功能时再换 uGUI。
+    /// IMGUI 回放 HUD：录制状态 / 时间轴 / 播放暂停 / 录制模式切换（A/B/C）。
+    /// 步骤 5 体验功能时再换 uGUI。
     /// </summary>
     public class ReplayHud : MonoBehaviour
     {
@@ -15,16 +16,16 @@ namespace BattleReplay.UI
         {
             if (Manager == null) return;
 
-            GUILayout.BeginArea(new Rect(10f, 10f, 480f, 150f), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(10f, 10f, 520f, 170f), GUI.skin.box);
 
             if (Manager.Recorder != null && Manager.Recorder.IsRecording)
             {
-                GUILayout.Label($"● 录制中   tick {Manager.Recorder.TotalTicks}");
+                GUILayout.Label($"● 录制中 [{ModeLabel(Manager.RecordMode)}]   tick {Manager.Recorder.TotalTicks}");
             }
             else if (Manager.Player != null)
             {
                 var p = Manager.Player;
-                GUILayout.Label($"回放   {p.CurrentTick} / {p.TotalTicks} tick");
+                GUILayout.Label($"回放 [{ModeLabel(p.Mode)}]   {p.CurrentTick} / {p.TotalTicks} tick");
 
                 float t = p.TotalTicks > 0 ? (float)p.CurrentTick / p.TotalTicks : 0f;
                 float nt = GUILayout.HorizontalSlider(t, 0f, 1f);
@@ -40,11 +41,24 @@ namespace BattleReplay.UI
             }
             else
             {
-                GUILayout.Label("自由游玩（未录制）");
+                if (GUILayout.Button($"录制模式：{ModeLabel(Manager.RecordMode)}（点击切换）"))
+                {
+                    Manager.CycleRecordMode();
+                }
             }
 
             GUILayout.Label("F1 开始录制   F2 停止并回放   F3 重播   Space 暂停");
             GUILayout.EndArea();
+        }
+
+        private static string ModeLabel(RecordMode m)
+        {
+            switch (m)
+            {
+                case RecordMode.A_SnapshotEveryFrame: return "A 全帧快照";
+                case RecordMode.C_Hybrid: return "C 命令+锚点";
+                default: return "B 纯命令";
+            }
         }
     }
 }

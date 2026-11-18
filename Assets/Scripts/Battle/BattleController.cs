@@ -20,6 +20,14 @@ namespace BattleReplay.Battle
         private readonly List<BattleUnit> units = new List<BattleUnit>(2);
         private readonly EnemyAI enemyAI = new EnemyAI();
 
+        /// <summary>批量/实验回放时关闭战斗日志，避免刷屏与拖慢。</summary>
+        public bool CombatLogEnabled = true;
+
+        private void LogCombat(string msg)
+        {
+            if (CombatLogEnabled) Debug.Log(msg);
+        }
+
         private BattleController(BattleUnit player, BattleUnit enemy, ulong seed)
         {
             Player = player;
@@ -105,7 +113,7 @@ namespace BattleReplay.Battle
                     // 攻击间隔带抖动（消费 RNG）
                     Enemy.AttackCooldownRemaining = Enemy.AttackCooldown * (1f + rng.Range(-20, 21) / 100f);
                     Enemy.Anim = AnimState.Attack;
-                    Debug.Log($"[战斗] 敌人普攻命中 玩家 -{dmg}（玩家剩余 {Player.Health}）");
+                    LogCombat($"[战斗] 敌人普攻命中 玩家 -{dmg}（玩家剩余 {Player.Health}）");
                 }
             }
 
@@ -114,7 +122,7 @@ namespace BattleReplay.Battle
             {
                 if (Player.AttackCooldownRemaining > 0f)
                 {
-                    Debug.Log($"[战斗] 玩家普攻：冷却中（剩余 {Player.AttackCooldownRemaining:F2}s）");
+                    LogCombat($"[战斗] 玩家普攻：冷却中（剩余 {Player.AttackCooldownRemaining:F2}s）");
                 }
                 else
                 {
@@ -125,11 +133,11 @@ namespace BattleReplay.Battle
                         Enemy.TakeDamage(dmg);
                         Player.AttackCooldownRemaining = Player.AttackCooldown;
                         Player.Anim = AnimState.Attack;
-                        Debug.Log($"[战斗] 玩家普攻命中 敌人 -{dmg}（敌人剩余 {Enemy.Health}）");
+                        LogCombat($"[战斗] 玩家普攻命中 敌人 -{dmg}（敌人剩余 {Enemy.Health}）");
                     }
                     else
                     {
-                        Debug.Log($"[战斗] 玩家普攻未命中：距离 {dist:F2} > {Player.AttackRange}");
+                        LogCombat($"[战斗] 玩家普攻未命中：距离 {dist:F2} > {Player.AttackRange}");
                     }
                 }
             }
@@ -139,7 +147,7 @@ namespace BattleReplay.Battle
             {
                 if (Player.SkillCooldownRemaining > 0f)
                 {
-                    Debug.Log($"[战斗] 玩家技能：冷却中（剩余 {Player.SkillCooldownRemaining:F2}s）");
+                    LogCombat($"[战斗] 玩家技能：冷却中（剩余 {Player.SkillCooldownRemaining:F2}s）");
                 }
                 else
                 {
@@ -150,11 +158,11 @@ namespace BattleReplay.Battle
                         Enemy.TakeDamage(dmg);
                         Player.SkillCooldownRemaining = Player.SkillCooldownTotal;
                         Player.Anim = AnimState.Skill;
-                        Debug.Log($"[战斗] 玩家技能命中 敌人 -{dmg}（敌人剩余 {Enemy.Health}）");
+                        LogCombat($"[战斗] 玩家技能命中 敌人 -{dmg}（敌人剩余 {Enemy.Health}）");
                     }
                     else
                     {
-                        Debug.Log($"[战斗] 玩家技能未命中：距离 {dist:F2} > {Player.SkillRange}");
+                        LogCombat($"[战斗] 玩家技能未命中：距离 {dist:F2} > {Player.SkillRange}");
                     }
                 }
             }

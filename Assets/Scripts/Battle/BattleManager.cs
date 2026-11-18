@@ -7,9 +7,8 @@ using UnityEngine;
 namespace BattleReplay.Battle
 {
     /// <summary>
-    /// 战斗管理器：持有纯逻辑 BattleController，管理「自由游玩 / 录制 / 回放」三种会话，
-    /// 绑定场景表现对象并在 LateUpdate 同步。
-    /// 快捷键：F1 开始录制、F2 停止并回放、F3 重播、Space 暂停。
+    /// 战斗管理器：持有纯逻辑 BattleController，管理「自由游玩 / 录制 / 回放」三种会话。
+    /// F1 录制（按 HUD 选定的 A/B/C 模式）、F2 停止并回放、F3 重播、Space 暂停。
     /// </summary>
     public class BattleManager : MonoBehaviour
     {
@@ -17,17 +16,20 @@ namespace BattleReplay.Battle
         [SerializeField] private Transform playerVisual;   // 玩家表现对象（胶囊）
         [SerializeField] private Transform enemyVisual;    // 敌人表现对象（胶囊）
         [SerializeField] private Camera cam;
+        [SerializeField] private RecordMode recordMode = RecordMode.B_CommandOnly;
+
+        private const int DefaultAnchorInterval = 120;
 
         private BattleController controller;
         private SimulationDriver driver;
         private KeyboardInputProvider keyboard;
         private BattleRecorder recorder;
         private BattlePlayer player;
-        private ReplayInputProvider replayInput;
         private string lastReplayPath;
 
         public BattlePlayer Player => player;
         public BattleRecorder Recorder => recorder;
+        public RecordMode RecordMode => recordMode;
 
         void Awake()
         {
@@ -62,6 +64,13 @@ namespace BattleReplay.Battle
             FollowCamera();
         }
 
+        /// <summary>HUD 调用：在 A/B/C 之间循环切换录制模式。</summary>
+        public void CycleRecordMode()
+        {
+            recordMode = (RecordMode)(((int)recordMode + 1) % 3);
+            Debug.Log($"[录制] 模式切换为 {recordMode}");
+        }
+
         private void OnTickProcessed(uint tick, Command? cmd) => recorder?.OnTick(tick, cmd);
 
         /// <summary>自由游玩：固定步长推进，但不录制。</summary>
@@ -71,21 +80,19 @@ namespace BattleReplay.Battle
             keyboard = new KeyboardInputProvider();
             recorder = null;
             player = null;
-            replayInput = null;
             driver.Init(controller, keyboard, BattleReplay.Core.SimulationMode.Record);
         }
 
-        /// <summary>F1：从初始态重新开一局并开始录制。</summary>
+        /// <summary>F1：从初始态重新开一局，并按当前录制模式开始录制。</summary>
         private void StartRecording()
         {
             controller = BattleController.CreateDefault(seed);
             keyboard = new KeyboardInputProvider();
             recorder = new BattleRecorder();
-            recorder.Start(controller, seed, driver.FixedDt);
+            recorder.Start(controller, seed, driver.FixedDt, recordMode, DefaultAnchorInterval);
             player = null;
-            replayInput = null;
             driver.Init(controller, keyboard, BattleReplay.Core.SimulationMode.Record);
-            Debug.Log("[录制] 开始录制，F2 停止并保存");
+            Debug.Log($"[录制] 开始录制（模式 {recordMode}），F2 停止并保存");
         }
 
         /// <summary>F2：停止录制、写盘，并自动加载回放。</summary>
@@ -98,11 +105,13 @@ namespace BattleReplay.Battle
             string path = Path.Combine(dir, $"replay_{DateTime.Now:yyyyMMdd_HHmmss}.replay");
 
             recorder.StopAndSave(path);
-            Debug.Log($"[录制] 已保存 {path}（{recorder.CommandCount} 条命令，{recorder.TotalTicks} tick）");
-            recorder = null;
-            lastReplayPath = path;
+            Debug.Log($"[录制] 已保存 {path}（模式 {recorder.Mode}，{recorder.CommandCount} 命令，{recorder.FrameCount} 帧，{recorder.TotalTicks} tick）");
 
-            LoadReplay(path);
+            string savedPath = path;
+            recorder = null;
+            lastReplayPath = savedPath;
+
+            LoadReplay(savedPath);
         }
 
         /// <summary>F3：重新加载最近一次回放。</summary>
@@ -119,17 +128,23 @@ namespace BattleReplay.Battle
         private void LoadReplay(string path)
         {
             ReplayData data = ReplayFile.Load(path);
-
             controller = BattleController.CreateDefault(data.Seed);
-            replayInput = new ReplayInputProvider(data.Commands);
-            driver.Init(controller, replayInput, BattleReplay.Core.SimulationMode.Replay);
+
+            ReplayInputProvider input = null;
+            IReplayFrameSource frameSource = null;
+            if (data.Mode == RecordMode.A_SnapshotEveryFrame)
+                frameSource = new ReplayFrameSource(controller, data);
+            else
+                input = new ReplayInputProvider(data.Commands);
+
+            driver.Init(controller, input, BattleReplay.Core.SimulationMode.Replay, frameSource);
             driver.ReplayEndTick = data.TotalTicks;
 
-            player = new BattlePlayer(controller, driver, replayInput, data);
+            player = new BattlePlayer(controller, driver, input, frameSource, data);
             player.Seek(0);
             player.Play();
 
-            Debug.Log($"[回放] 加载 {path}（{data.TotalTicks} tick，{data.Commands.Count} 条命令）");
+            Debug.Log($"[回放] 加载 {path}（模式 {data.Mode}，{data.TotalTicks} tick，{data.Commands.Count} 命令，{data.Frames.Count} 帧）");
         }
 
         private static void SyncVisual(Transform visual, BattleUnit unit)

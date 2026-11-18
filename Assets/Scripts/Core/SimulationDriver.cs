@@ -7,9 +7,8 @@ namespace BattleReplay.Core
     public enum SimulationMode { Normal, Record, Replay }
 
     /// <summary>
-    /// 三态仿真时钟：录制/回放共用固定步长自控时钟，普通游玩交给 Unity 默认逐帧。
-    /// 每帧把「真实经过时间 × 倍速」累积，按 fixedDt 逐段推进，每步先取命令再推进一步仿真。
-    /// 回放 seek 复用 StepOnce/FastForwardTo，不依赖 Update 的帧节奏。
+    /// 三态仿真时钟：录制/回放共用固定步长自控时钟。
+    /// 回放有两条路径：命令路径（B/C：PollCommand + ManualTick）与帧路径（A：直接恢复快照）。
     /// </summary>
     public class SimulationDriver : MonoBehaviour
     {
@@ -19,6 +18,7 @@ namespace BattleReplay.Core
 
         private IBattleSource battleSource;
         private IInputProvider inputProvider;
+        private IReplayFrameSource frameSource;
         private float accumulator;
 
         public uint CurrentTick { get; private set; }
@@ -33,10 +33,11 @@ namespace BattleReplay.Core
         /// <summary>每完成一个仿真 tick 回调（供录制器订阅）。</summary>
         public event Action<uint, Command?> TickProcessed;
 
-        public void Init(IBattleSource battle, IInputProvider input, SimulationMode simMode = SimulationMode.Normal)
+        public void Init(IBattleSource battle, IInputProvider input, SimulationMode simMode = SimulationMode.Normal, IReplayFrameSource frame = null)
         {
             battleSource = battle;
             inputProvider = input;
+            frameSource = frame;
             mode = simMode;
             accumulator = 0f;
             CurrentTick = 0;
@@ -51,9 +52,17 @@ namespace BattleReplay.Core
             accumulator = 0f;
         }
 
-        /// <summary>推进一个固定步长（供回放 seek 快进复用）。</summary>
         public void StepOnce()
         {
+            // A 方案：先推进再取帧，避免 Seek 后重复显示当前帧
+            if (frameSource != null)
+            {
+                CurrentTick++;
+                frameSource.ApplyFrame(CurrentTick);
+                TickProcessed?.Invoke(CurrentTick, null);
+                return;
+            }
+
             if (battleSource == null) return;
             Command? cmd = inputProvider != null ? inputProvider.PollCommand(CurrentTick) : (Command?)null;
             battleSource.ManualTick(fixedDt, cmd);
@@ -61,7 +70,7 @@ namespace BattleReplay.Core
             CurrentTick++;
         }
 
-        /// <summary>从当前 tick 快进到目标 tick（B 模式 seek 用）。</summary>
+        /// <summary>从当前 tick 快进到目标 tick（B/C 的 seek 用）。</summary>
         public void FastForwardTo(uint targetTick)
         {
             while (CurrentTick < targetTick) StepOnce();
@@ -69,7 +78,7 @@ namespace BattleReplay.Core
 
         void Update()
         {
-            if (mode == SimulationMode.Normal || IsPaused) return; // 普通游玩交给 Unity 默认帧循环
+            if (mode == SimulationMode.Normal || IsPaused) return;
 
             accumulator += Time.deltaTime * speed;
             while (accumulator >= fixedDt)
